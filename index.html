@@ -1,0 +1,1131 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Verborgen Energiearmoede Kaart – Schiedam (PC6)</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <!-- Leaflet.js CSS & JS -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+  <!-- PapaParse for client-side CSV parsing (Stedin & EP-Online) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js" crossorigin="anonymous"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+    }
+    /* Custom scrollbar for sidebar */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+    /* Leaflet popup clean styling */
+    .leaflet-popup-content-wrapper {
+      border-radius: 0.75rem;
+      box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.1);
+      padding: 0;
+    }
+    .leaflet-popup-content {
+      margin: 0;
+      min-width: 245px;
+    }
+    /* Range slider polish */
+    input[type="range"] {
+      accent-color: #2563eb;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 h-screen flex flex-col overflow-hidden">
+
+  <!-- Top Header Bar -->
+  <header class="bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center justify-between gap-3 z-30 shrink-0 shadow-xs">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-600 to-blue-700 flex items-center justify-center text-white shadow-sm shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+        </svg>
+      </div>
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+            Verborgen Energiearmoede Kaart – Schiedam (PC6)
+          </h1>
+          <span id="header-source-badge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200">
+            Voorbeelddata (120 PC6-punten)
+          </span>
+        </div>
+        <p class="text-xs text-slate-500 hidden sm:block">
+          Analyse van onderconsumptie gas (&lt;600 m³) gecombineerd met slechte energielabels (E/F/G) op postcode-6 niveau
+        </p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-2">
+      <!-- Mobile sidebar toggle -->
+      <button id="toggle-sidebar-btn" type="button" class="lg:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+        </svg>
+        Filters &amp; KPI's
+      </button>
+
+      <!-- Upload CSV Modal Trigger -->
+      <button id="open-upload-modal-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition cursor-pointer">
+        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+        </svg>
+        <span>Eigen Data Uploaden (CSV)</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace: Sidebar + Map -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Left Sidebar: Controls, KPIs, Thresholds & Legend -->
+    <aside id="sidebar" class="w-full sm:w-96 bg-white border-r border-slate-200 flex flex-col overflow-y-auto z-20 absolute inset-y-0 left-0 transform -translate-x-full lg:relative lg:translate-x-0 transition-transform duration-200 ease-in-out shadow-xl lg:shadow-none">
+
+      <div class="p-4 space-y-5">
+        <!-- Mobile close header -->
+        <div class="flex items-center justify-between lg:hidden pb-2 border-b border-slate-100">
+          <span class="text-sm font-bold text-slate-800">Analyse &amp; Filters</span>
+          <button id="close-sidebar-btn" type="button" class="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+
+        <!-- Live GitHub Pages JSON Status Card -->
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">Databron Status</span>
+            <button id="refresh-json-btn" type="button" class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 shadow-2xs transition cursor-pointer" title="Haal opnieuw data/schiedam_pc6.json op">
+              <svg id="refresh-icon" xmlns="http://www.w3.org/2000/svg" class="w-3.5 h-3.5 text-blue-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+              </svg>
+              <span>Ververs JSON</span>
+            </button>
+          </div>
+          <div id="sidebar-source-badge" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200 w-full">
+            <span class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
+            <span class="truncate">Voorbeelddata (120 PC6-punten)</span>
+          </div>
+          <p id="sidebar-source-note" class="text-[11px] text-slate-500 leading-snug">
+            Geen externe <code class="bg-white px-1 rounded border border-slate-200">data/schiedam_pc6.json</code> gevonden; ingebouwde Schiedam voorbeelddata actief.
+          </p>
+        </div>
+
+        <!-- KPI Summary Cards (2x2 Grid) -->
+        <div>
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2.5">Kerncijfers Selectie</h2>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <div class="text-xs text-slate-500 font-medium">Zichtbare PC6-punten</div>
+              <div id="kpi-total" class="text-xl font-bold text-slate-900 mt-0.5">0</div>
+              <div id="kpi-sub-total" class="text-[11px] text-slate-400 mt-0.5">van 120 totaal</div>
+            </div>
+
+            <div class="bg-rose-50/70 border border-rose-200 rounded-xl p-3">
+              <div class="text-xs text-rose-700 font-medium">Verborgen armoede</div>
+              <div class="flex items-baseline gap-1.5 mt-0.5">
+                <span id="kpi-risk" class="text-xl font-bold text-rose-700">0</span>
+                <span id="kpi-risk-pct" class="text-xs font-semibold text-rose-600">(0%)</span>
+              </div>
+              <div class="text-[11px] text-rose-600/80 mt-0.5">Rood signaal</div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <div class="text-xs text-slate-500 font-medium">Gem. gasverbruik</div>
+              <div id="kpi-gas" class="text-lg font-bold text-slate-900 mt-0.5">0 m³</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Excl. stadsverwarming</div>
+            </div>
+
+            <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3">
+              <div class="text-xs text-slate-500 font-medium">Gem. aandeel E/F/G</div>
+              <div id="kpi-efg" class="text-lg font-bold text-slate-900 mt-0.5">0%</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">Slecht geïsoleerd</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Base Layer, Neighborhood (Wijk) & Status Filters -->
+        <div class="space-y-3 pt-1 border-t border-slate-100">
+          <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Achtergrondkaart &amp; Gebied</h2>
+
+          <div>
+            <label for="basemap-select" class="block text-xs font-medium text-slate-700 mb-1">Achtergrondkaart (Zonder API-key)</label>
+            <select id="basemap-select" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="osm" selected>OpenStreetMap (Standaard)</option>
+              <option value="pdok_grijs">PDOK BRT Grijs (Kadaster – Rustig)</option>
+              <option value="pdok_standaard">PDOK BRT Standaard (Kadaster)</option>
+            </select>
+          </div>
+
+          <div>
+            <label for="wijk-filter" class="block text-xs font-medium text-slate-700 mb-1">Wijk in Schiedam</label>
+            <select id="wijk-filter" class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="ALL">Alle wijken (3111 – 3125)</option>
+            </select>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              <button type="button" data-quick-wijk="ALL" class="quick-wijk-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-white cursor-pointer">
+                Heel Schiedam
+              </button>
+              <button type="button" data-quick-wijk="Nieuwland" class="quick-wijk-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+                Nieuwland
+              </button>
+              <button type="button" data-quick-wijk="Oost" class="quick-wijk-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer">
+                Oost
+              </button>
+            </div>
+          </div>
+
+          <!-- Risk Status Checkboxes -->
+          <div class="space-y-2 pt-1">
+            <label class="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="filter-risk" checked class="rounded border-slate-300 text-rose-600 focus:ring-rose-500 w-4 h-4" />
+              <span class="w-2.5 h-2.5 rounded-full bg-[#d73027] inline-block shrink-0"></span>
+              <span class="font-medium">Verborgen Energiearmoede Risico</span>
+            </label>
+
+            <label class="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="filter-normal" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4" />
+              <span class="w-2.5 h-2.5 rounded-full bg-[#4575b4] inline-block shrink-0"></span>
+              <span class="font-medium">Regulier gasverbruik</span>
+            </label>
+
+            <label class="flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer select-none">
+              <input type="checkbox" id="filter-stadsverwarming" checked class="rounded border-slate-300 text-amber-500 focus:ring-amber-500 w-4 h-4" />
+              <span class="w-2.5 h-2.5 rounded-full bg-[#f59e0b] inline-block shrink-0"></span>
+              <span class="font-medium">Toon Stadsverwarming / Gasloos</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Interactive Definition Sliders -->
+        <div class="space-y-3.5 pt-3 border-t border-slate-100">
+          <div class="flex items-center justify-between">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Drempelwaarden Model</h2>
+            <button id="reset-sliders-btn" type="button" class="text-xs font-medium text-blue-600 hover:text-blue-800 cursor-pointer">
+              Herstel standaard
+            </button>
+          </div>
+
+          <!-- Slider 1: Max gasverbruik -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-max-gas" class="text-xs font-semibold text-slate-700">Max. gasverbruik (onderconsumptie)</label>
+              <span id="val-max-gas" class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">600 m³</span>
+            </div>
+            <input id="slider-max-gas" type="range" min="200" max="1200" step="25" value="600" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>200 m³</span>
+              <span>Standaard: 600 m³</span>
+              <span>1200 m³</span>
+            </div>
+          </div>
+
+          <!-- Slider 2: Min aandeel label E/F/G -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-min-efg" class="text-xs font-semibold text-slate-700">Min. aandeel label E/F/G</label>
+              <span id="val-min-efg" class="text-xs font-bold text-blue-700 bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">50%</span>
+            </div>
+            <input id="slider-min-efg" type="range" min="10" max="100" step="5" value="50" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>10%</span>
+              <span>Standaard: 50%</span>
+              <span>100%</span>
+            </div>
+          </div>
+
+          <!-- Slider 3: Min gasverbruik (stadsverwarming filter) -->
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200/70">
+            <div class="flex justify-between items-center mb-1">
+              <label for="slider-min-gas" class="text-xs font-semibold text-slate-700">Min. gasfilter (stadsverwarming)</label>
+              <span id="val-min-gas" class="text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200">50 m³</span>
+            </div>
+            <input id="slider-min-gas" type="range" min="0" max="200" step="10" value="50" class="w-full h-1.5 bg-slate-200 rounded-lg cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-slate-400 mt-1">
+              <span>0 m³</span>
+              <span>Standaard: 50 m³</span>
+              <span>200 m³</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Stadsverwarming Caveat Notice -->
+        <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 text-xs text-amber-900 space-y-1">
+          <div class="font-bold flex items-center gap-1.5 text-amber-800">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0 text-amber-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+            </svg>
+            Let op: Stadsverwarming &amp; 0 m³ in Schiedam
+          </div>
+          <p class="text-[11px] leading-relaxed text-amber-800/90">
+            In delen van <strong>Nieuwland</strong>, <strong>Groenoord</strong> en nieuwbouwcomplexen komt 0–50 m³ gas voor (warmtenet, all-electric of ontbrekende Stedin-meting). Deze worden apart gemarkeerd zodat ze geen valse meldingen geven.
+          </p>
+        </div>
+
+        <!-- Export Actions (GitHub JSON + Standalone HTML) -->
+        <div class="pt-2 border-t border-slate-100 flex flex-col gap-2">
+          <button id="export-json-btn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Download JSON (voor GitHub)
+          </button>
+
+          <button id="export-html-btn" type="button" class="w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition cursor-pointer">
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
+            </svg>
+            Exporteer Standalone HTML
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Map Container -->
+    <main class="flex-1 relative h-full w-full">
+      <div id="map" class="w-full h-full z-10"></div>
+
+      <!-- Floating Map Legend (Bottom Right) -->
+      <div class="absolute bottom-5 right-4 z-20 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-lg p-3.5 max-w-xs text-xs">
+        <div class="font-bold text-slate-800 mb-2 flex items-center justify-between gap-4">
+          <span>Legenda (PC6-niveau)</span>
+          <span class="text-[10px] font-normal text-slate-400">Klik op punt voor details</span>
+        </div>
+        <div class="space-y-2">
+          <div class="flex items-start gap-2.5">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#d73027] border-2 border-white shadow-xs mt-0.5 shrink-0"></span>
+            <div>
+              <div class="font-semibold text-slate-800">Verborgen Energiearmoede</div>
+              <div class="text-[11px] text-slate-500">Label E/F/G &ge; drempel én laag gasverbruik</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#4575b4] border-2 border-white shadow-xs mt-0.5 shrink-0"></span>
+            <div>
+              <div class="font-semibold text-slate-800">Regulier Gasverbruik</div>
+              <div class="text-[11px] text-slate-500">Voldoende gasverbruik of beter energielabel</div>
+            </div>
+          </div>
+          <div class="flex items-start gap-2.5">
+            <span class="w-3.5 h-3.5 rounded-full bg-[#f59e0b] border-2 border-white shadow-xs mt-0.5 shrink-0"></span>
+            <div>
+              <div class="font-semibold text-slate-800">Stadsverwarming / Gasloos</div>
+              <div class="text-[11px] text-slate-500">Gas &le; min. filter (geen individuele gasmeter)</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Toast / Notification Banner -->
+      <div id="toast-banner" class="hidden absolute top-4 left-1/2 transform -translate-x-1/2 z-30 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-xl shadow-lg flex items-center gap-2">
+        <span id="toast-message">Melding</span>
+      </div>
+    </main>
+  </div>
+
+  <!-- Modal: Eigen Data Uploaden (CSV) -->
+  <div id="upload-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Eigen Open Data Uploaden (CSV)</h3>
+          <p class="text-xs text-slate-500 mt-0.5">Koppel Stedin Kleinverbruik &amp; EP-Online in je browser en download daarna direct JSON voor GitHub</p>
+        </div>
+        <button id="close-upload-modal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200/70 transition cursor-pointer">
+          <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto space-y-5 text-xs">
+        <div class="bg-blue-50 border border-blue-200 rounded-xl p-3.5 text-blue-900 space-y-1">
+          <div class="font-bold">Workflow voor GitHub Pages:</div>
+          <p class="leading-relaxed text-blue-800">
+            1. Upload hieronder de officiële CSV-bestanden van <strong>Stedin Open Data</strong> en <strong>EP-Online</strong>.<br />
+            2. De kaart koppelt alle Schiedam postcodes (<code>3111</code>–<code>3125</code>) direct op je scherm.<br />
+            3. Klik daarna op <strong>Download JSON (voor GitHub)</strong> in de zijbalk en upload dat bestand naar <code>data/schiedam_pc6.json</code> in je GitHub-repository.
+          </p>
+        </div>
+
+        <!-- File Input 1: Stedin CSV -->
+        <div class="border border-slate-200 rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="file-stedin" class="font-bold text-slate-800 text-sm">1. Stedin Kleinverbruik CSV (Verplicht)</label>
+            <span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-mono text-[11px]">sep=";"</span>
+          </div>
+          <p class="text-slate-500">Vereiste kolommen: <code class="bg-slate-100 px-1 rounded">POSTCODE_VAN</code>, <code class="bg-slate-100 px-1 rounded">PRODUCTSOORT</code> (GAS), <code class="bg-slate-100 px-1 rounded">SJA_GEMIDDELD</code> / <code class="bg-slate-100 px-1 rounded">SJV</code></p>
+          <input id="file-stedin" type="file" accept=".csv,.txt" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+        </div>
+
+        <!-- File Input 2: EP-Online CSV -->
+        <div class="border border-slate-200 rounded-xl p-4 space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="file-eponline" class="font-bold text-slate-800 text-sm">2. EP-Online Energielabels CSV (Verplicht)</label>
+            <span class="px-2 py-0.5 bg-slate-100 text-slate-600 rounded-md font-mono text-[11px]">sep=";" of ","</span>
+          </div>
+          <p class="text-slate-500">Vereiste kolommen: <code class="bg-slate-100 px-1 rounded">Postcode</code> (of <code class="bg-slate-100 px-1 rounded">postcode6</code>), <code class="bg-slate-100 px-1 rounded">Energieklasse</code></p>
+          <input id="file-eponline" type="file" accept=".csv,.txt" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue-50 file:text-blue-700 hover:file:bg-blue-100 cursor-pointer" />
+        </div>
+
+        <!-- File Input 3: Optional PC6 Coordinates CSV -->
+        <div class="border border-slate-200 rounded-xl p-4 space-y-2 bg-slate-50/60">
+          <div class="flex items-center justify-between">
+            <label for="file-coords" class="font-bold text-slate-800 text-sm">3. PC6 Coördinaten CSV (Optioneel)</label>
+            <span class="px-2 py-0.5 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md text-[11px]">Fallback ingebouwd</span>
+          </div>
+          <p class="text-slate-500">
+            Kolommen: <code class="bg-white px-1 rounded border">pc6</code> (of <code class="bg-white px-1 rounded border">postcode6</code>), <code class="bg-white px-1 rounded border">lat</code>, <code class="bg-white px-1 rounded border">lng</code> (WGS84). Zonder dit bestand worden postcodes automatisch op basis van hun PC4-wijkcentrum (3111–3125) geprojecteerd.
+          </p>
+          <input id="file-coords" type="file" accept=".csv,.txt" class="block w-full text-xs text-slate-600 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-slate-200 file:text-slate-700 hover:file:bg-slate-300 cursor-pointer" />
+        </div>
+
+        <!-- Upload status / error box -->
+        <div id="upload-feedback" class="hidden rounded-xl p-3 font-medium"></div>
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+        <button id="restore-sample-btn" type="button" class="px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-200 transition cursor-pointer">
+          Terug naar Voorbeelddata (120 PC6)
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="cancel-upload-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-white border border-slate-300 hover:bg-slate-100 transition cursor-pointer">
+            Annuleren
+          </button>
+          <button id="process-csv-btn" type="button" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 shadow-sm transition cursor-pointer">
+            Bestanden Koppelen &amp; Toon op Kaart
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const SCHIEDAM_CENTER = [51.919, 4.403];
+    const SCHIEDAM_ZOOM = 13;
+
+    const NEIGHBORHOOD_PROFILES = [
+      { wijk: "Centrum", pc4: ["3111", "3112"], lat: 51.9185, lng: 4.3995, spread: 0.0042, avgGas: 660, avgEfg: 0.58, svProb: 0.08 },
+      { wijk: "Oost", pc4: ["3111", "3114", "3116"], lat: 51.9145, lng: 4.4155, spread: 0.0045, avgGas: 540, avgEfg: 0.69, svProb: 0.06 },
+      { wijk: "Nieuwland", pc4: ["3117", "3118", "3119"], lat: 51.9180, lng: 4.3835, spread: 0.0048, avgGas: 515, avgEfg: 0.72, svProb: 0.14 },
+      { wijk: "West", pc4: ["3112", "3113", "3121"], lat: 51.9235, lng: 4.3905, spread: 0.0044, avgGas: 640, avgEfg: 0.55, svProb: 0.08 },
+      { wijk: "Zuid", pc4: ["3115"], lat: 51.9080, lng: 4.4025, spread: 0.0038, avgGas: 570, avgEfg: 0.64, svProb: 0.10 },
+      { wijk: "Groenoord", pc4: ["3122", "3123"], lat: 51.9345, lng: 4.3885, spread: 0.0055, avgGas: 610, avgEfg: 0.54, svProb: 0.24 },
+      { wijk: "Noord / Spaland", pc4: ["3124", "3125"], lat: 51.9435, lng: 4.4065, spread: 0.0065, avgGas: 780, avgEfg: 0.36, svProb: 0.12 }
+    ];
+
+    function createSeededRandom(seed) {
+      let s = seed % 2147483647;
+      if (s <= 0) s += 2147483646;
+      return function () {
+        s = (s * 16807) % 2147483647;
+        return (s - 1) / 2147483646;
+      };
+    }
+
+    function generateSampleData() {
+      const rand = createSeededRandom(31112026);
+      const letters = "ABCDEFGHJKLMNPRSTUVWXZ";
+      const usedPostcodes = new Set();
+      const dataset = [];
+
+      const countsPerWijk = [18, 20, 22, 16, 14, 18, 16]; // 124 points total
+
+      NEIGHBORHOOD_PROFILES.forEach((prof, idx) => {
+        const count = countsPerWijk[idx] || 14;
+        for (let i = 0; i < count; i++) {
+          let pc6 = "";
+          do {
+            const pc4 = prof.pc4[Math.floor(rand() * prof.pc4.length)];
+            const l1 = letters[Math.floor(rand() * letters.length)];
+            const l2 = letters[Math.floor(rand() * letters.length)];
+            pc6 = `${pc4}${l1}${l2}`;
+          } while (usedPostcodes.has(pc6));
+          usedPostcodes.add(pc6);
+
+          const angle = rand() * Math.PI * 2;
+          const dist = (rand() * 0.65 + rand() * 0.35) * prof.spread;
+          const lat = +(prof.lat + Math.sin(angle) * dist * 0.72).toFixed(6);
+          const lng = +(prof.lng + Math.cos(angle) * dist * 1.15).toFixed(6);
+
+          const isStadsverwarming = rand() < prof.svProb;
+          let gasM3;
+          let efgShare;
+
+          if (isStadsverwarming) {
+            gasM3 = Math.round(rand() * 42);
+            efgShare = +(Math.min(0.45, Math.max(0.0, prof.avgEfg * 0.4 + (rand() - 0.5) * 0.25))).toFixed(3);
+          } else {
+            const pocketBoost = rand() < 0.36 ? -170 : 110;
+            gasM3 = Math.max(85, Math.round(prof.avgGas + pocketBoost + (rand() - 0.5) * 320));
+            const labelBoost = gasM3 < 600 ? 0.14 : -0.06;
+            efgShare = +(Math.min(0.98, Math.max(0.08, prof.avgEfg + labelBoost + (rand() - 0.5) * 0.32))).toFixed(3);
+          }
+
+          dataset.push({
+            pc6,
+            wijk: prof.wijk,
+            lat,
+            lng,
+            gasM3,
+            efgShare,
+            isStadsverwarming: Boolean(isStadsverwarming || gasM3 <= 50)
+          });
+        }
+      });
+
+      return dataset;
+    }
+
+    const sampleDataset = generateSampleData();
+    let activeDataset = [...sampleDataset];
+
+    const map = L.map("map", {
+      center: SCHIEDAM_CENTER,
+      zoom: SCHIEDAM_ZOOM,
+      zoomControl: true
+    });
+
+    const baseLayers = {
+      osm: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors | Stedin &amp; EP-Online',
+        maxZoom: 19
+      }),
+      pdok_grijs: L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/grijs/EPSG:3857/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.pdok.nl/">Kadaster / PDOK</a> | Stedin &amp; EP-Online',
+        maxZoom: 19
+      }),
+      pdok_standaard: L.tileLayer("https://service.pdok.nl/brt/achtergrondkaart/wmts/v2_0/standaard/EPSG:3857/{z}/{x}/{y}.png", {
+        attribution: '&copy; <a href="https://www.pdok.nl/">Kadaster / PDOK</a> | Stedin &amp; EP-Online',
+        maxZoom: 19
+      })
+    };
+
+    let currentBaseLayer = baseLayers.osm.addTo(map);
+
+    L.control.layers(
+      {
+        "OpenStreetMap (Standaard)": baseLayers.osm,
+        "PDOK BRT Grijs (Nederland)": baseLayers.pdok_grijs,
+        "PDOK BRT Standaard (Nederland)": baseLayers.pdok_standaard
+      },
+      null,
+      { position: "topright", collapsed: true }
+    ).addTo(map);
+
+    const markersLayer = L.layerGroup().addTo(map);
+
+    const basemapSelectEl = document.getElementById("basemap-select");
+    const wijkFilterEl = document.getElementById("wijk-filter");
+    const filterRiskEl = document.getElementById("filter-risk");
+    const filterNormalEl = document.getElementById("filter-normal");
+    const filterSvEl = document.getElementById("filter-stadsverwarming");
+
+    const sliderMaxGasEl = document.getElementById("slider-max-gas");
+    const sliderMinEfgEl = document.getElementById("slider-min-efg");
+    const sliderMinGasEl = document.getElementById("slider-min-gas");
+
+    const valMaxGasEl = document.getElementById("val-max-gas");
+    const valMinEfgEl = document.getElementById("val-min-efg");
+    const valMinGasEl = document.getElementById("val-min-gas");
+
+    const kpiTotalEl = document.getElementById("kpi-total");
+    const kpiSubTotalEl = document.getElementById("kpi-sub-total");
+    const kpiRiskEl = document.getElementById("kpi-risk");
+    const kpiRiskPctEl = document.getElementById("kpi-risk-pct");
+    const kpiGasEl = document.getElementById("kpi-gas");
+    const kpiEfgEl = document.getElementById("kpi-efg");
+
+    function setSourceStatus(mode, count, noteText) {
+      const headerBadge = document.getElementById("header-source-badge");
+      const sidebarBadge = document.getElementById("sidebar-source-badge");
+      const sidebarNote = document.getElementById("sidebar-source-note");
+
+      if (mode === "json") {
+        headerBadge.textContent = `Live JSON: ./data/schiedam_pc6.json (${count} PC6)`;
+        headerBadge.className =
+          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200";
+
+        sidebarBadge.className =
+          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 w-full";
+        sidebarBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span><span class="truncate">Live JSON: ./data/schiedam_pc6.json</span>`;
+        sidebarNote.textContent = noteText || `${count} PC6-records succesvol geladen uit externe JSON.`;
+      } else if (mode === "csv") {
+        headerBadge.textContent = `Eigen CSV Upload (${count} PC6-punten)`;
+        headerBadge.className =
+          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200";
+
+        sidebarBadge.className =
+          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-indigo-50 text-indigo-800 border border-indigo-200 w-full";
+        sidebarBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-indigo-500 shrink-0"></span><span class="truncate">Eigen CSV Upload (${count} PC6-punten)</span>`;
+        sidebarNote.textContent = noteText || "Samengevoegd uit geüploade Stedin & EP-Online CSV-bestanden.";
+      } else {
+        headerBadge.textContent = `Voorbeelddata (${count} PC6-punten)`;
+        headerBadge.className =
+          "inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-200";
+
+        sidebarBadge.className =
+          "inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold bg-blue-50 text-blue-800 border border-blue-200 w-full";
+        sidebarBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span><span class="truncate">Voorbeelddata (${count} PC6-punten)</span>`;
+        sidebarNote.innerHTML =
+          noteText ||
+          'Geen externe <code class="bg-white px-1 rounded border border-slate-200">data/schiedam_pc6.json</code> gevonden; ingebouwde Schiedam voorbeelddata actief.';
+      }
+    }
+
+    async function loadExternalJsonData(isManualRefresh = false) {
+      const refreshIcon = document.getElementById("refresh-icon");
+      if (refreshIcon) refreshIcon.classList.add("animate-spin");
+
+      try {
+        const response = await fetch("data/schiedam_pc6.json", { cache: "no-store" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+
+        const rawRows = await response.json();
+        if (!Array.isArray(rawRows) || rawRows.length === 0) {
+          throw new Error("JSON-bestand is leeg of geen lijst");
+        }
+
+        const parsedRows = rawRows
+          .map((d) => {
+            const pc6 = String(d.pc6 || d.postcode6 || d.Postcode || "").trim().toUpperCase();
+            const lat = Number(d.lat);
+            const lng = Number(d.lng !== undefined ? d.lng : d.lon);
+            const gasM3 = Number(d.gas_m3 !== undefined ? d.gas_m3 : d.gasM3);
+            const efgShare = Number(d.efg_share !== undefined ? d.efg_share : d.efgShare);
+            const rawSv = d.stadsverwarming !== undefined ? d.stadsverwarming : d.isStadsverwarming;
+
+            return {
+              pc6,
+              wijk: String(d.wijk || "Schiedam").trim(),
+              lat,
+              lng,
+              gasM3: isNaN(gasM3) ? 0 : gasM3,
+              efgShare: isNaN(efgShare) ? 0 : efgShare,
+              isStadsverwarming: Boolean(rawSv)
+            };
+          })
+          .filter((row) => row.pc6 && !isNaN(row.lat) && !isNaN(row.lng));
+
+        if (parsedRows.length === 0) {
+          throw new Error("Geen geldige coördinaten gevonden in JSON");
+        }
+
+        activeDataset = parsedRows;
+        setSourceStatus(
+          "json",
+          parsedRows.length,
+          `${parsedRows.length} PC6-records geladen uit data/schiedam_pc6.json.`
+        );
+        populateWijkDropdown(activeDataset);
+        updateMapAndAnalytics(true);
+
+        if (isManualRefresh) {
+          showToast(`Live JSON ververst (${parsedRows.length} PC6-punten)!`);
+        }
+      } catch (err) {
+        activeDataset = [...sampleDataset];
+        setSourceStatus("sample", sampleDataset.length);
+        populateWijkDropdown(activeDataset);
+        updateMapAndAnalytics(true);
+
+        if (isManualRefresh) {
+          showToast("Geen externe JSON gevonden; Schiedam voorbeelddata actief.");
+        }
+      } finally {
+        if (refreshIcon) {
+          setTimeout(() => refreshIcon.classList.remove("animate-spin"), 350);
+        }
+      }
+    }
+
+    function syncQuickWijkButtons(selectedValue) {
+      document.querySelectorAll(".quick-wijk-btn").forEach((btn) => {
+        const target = btn.getAttribute("data-quick-wijk");
+        const isActive =
+          (target === "ALL" && selectedValue === "ALL") ||
+          (target !== "ALL" && selectedValue.toLowerCase().includes(target.toLowerCase()));
+        btn.className = isActive
+          ? "quick-wijk-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-900 text-white cursor-pointer"
+          : "quick-wijk-btn px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 cursor-pointer";
+      });
+    }
+
+    function populateWijkDropdown(data) {
+      const currentVal = wijkFilterEl.value;
+      const wijken = Array.from(new Set(data.map((d) => d.wijk).filter(Boolean))).sort();
+      wijkFilterEl.innerHTML = `<option value="ALL">Alle wijken (${wijken.length} wijken)</option>`;
+      wijken.forEach((w) => {
+        const opt = document.createElement("option");
+        opt.value = w;
+        opt.textContent = w;
+        wijkFilterEl.appendChild(opt);
+      });
+      if (wijken.includes(currentVal)) {
+        wijkFilterEl.value = currentVal;
+      }
+      syncQuickWijkButtons(wijkFilterEl.value);
+    }
+
+    function classifyPoint(point, maxGas, minEfgRatio, minGasFilter) {
+      const isSv = Boolean(point.isStadsverwarming || point.gasM3 <= minGasFilter);
+      const isHiddenPoverty =
+        !isSv &&
+        point.gasM3 > minGasFilter &&
+        point.gasM3 < maxGas &&
+        point.efgShare >= minEfgRatio;
+
+      if (isSv) {
+        return { status: "stadsverwarming", label: "Stadsverwarming / Gasloos", color: "#f59e0b", radius: 5.5 };
+      }
+      if (isHiddenPoverty) {
+        return { status: "risk", label: "JA – Verborgen armoede-signaal", color: "#d73027", radius: 7.5 };
+      }
+      return { status: "normal", label: "Nee – Regulier verbruik / label", color: "#4575b4", radius: 5 };
+    }
+
+    function buildPopupHtml(point, classification) {
+      const pctEfgFormatted = (point.efgShare * 100).toFixed(1);
+      const badgeClasses =
+        classification.status === "risk"
+          ? "bg-rose-100 text-rose-800 border-rose-200"
+          : classification.status === "stadsverwarming"
+          ? "bg-amber-100 text-amber-800 border-amber-200"
+          : "bg-blue-100 text-blue-800 border-blue-200";
+
+      const badgeText =
+        classification.status === "risk"
+          ? "VERBORGEN RISICO"
+          : classification.status === "stadsverwarming"
+          ? "STADSVERWARMING"
+          : "REGULIER";
+
+      return `
+        <div class="p-3.5 text-slate-800 font-sans">
+          <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 mb-2.5">
+            <div>
+              <span class="text-sm font-bold text-slate-900 tracking-wide">${point.pc6}</span>
+              <span class="block text-[11px] text-slate-500 font-medium">${point.wijk || "Schiedam"}</span>
+            </div>
+            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClasses}">
+              ${badgeText}
+            </span>
+          </div>
+
+          <div class="space-y-1.5 text-xs">
+            <div class="flex justify-between">
+              <span class="text-slate-500">Gem. gasverbruik:</span>
+              <span class="font-semibold text-slate-900">${Math.round(point.gasM3)} m³/jaar</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Aandeel label E/F/G:</span>
+              <span class="font-semibold text-slate-900">${pctEfgFormatted}%</span>
+            </div>
+            <div class="flex justify-between">
+              <span class="text-slate-500">Coördinaten:</span>
+              <span class="font-mono text-[11px] text-slate-600">${point.lat.toFixed(4)}, ${point.lng.toFixed(4)}</span>
+            </div>
+          </div>
+
+          <div class="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+            <span class="text-slate-500 font-medium">Verborgen armoede-signaal:</span>
+            <span class="font-bold ${classification.status === "risk" ? "text-rose-700" : "text-slate-700"}">
+              ${classification.status === "risk" ? "JA" : "Nee"}
+            </span>
+          </div>
+        </div>
+      `;
+    }
+
+    function updateMapAndAnalytics(shouldFitBounds = false) {
+      const maxGas = Number(sliderMaxGasEl.value);
+      const minEfgPct = Number(sliderMinEfgEl.value);
+      const minGasFilter = Number(sliderMinGasEl.value);
+      const minEfgRatio = minEfgPct / 100;
+
+      valMaxGasEl.textContent = `${maxGas} m³`;
+      valMinEfgEl.textContent = `${minEfgPct}%`;
+      valMinGasEl.textContent = `${minGasFilter} m³`;
+
+      const selectedWijk = wijkFilterEl.value;
+      syncQuickWijkButtons(selectedWijk);
+
+      const showRisk = filterRiskEl.checked;
+      const showNormal = filterNormalEl.checked;
+      const showSv = filterSvEl.checked;
+
+      markersLayer.clearLayers();
+
+      let visibleCount = 0;
+      let riskCount = 0;
+      let gasSum = 0;
+      let gasHeatedCount = 0;
+      let efgSum = 0;
+      const bounds = [];
+
+      const evaluated = activeDataset
+        .filter((p) => selectedWijk === "ALL" || p.wijk === selectedWijk)
+        .map((p) => ({
+          point: p,
+          classification: classifyPoint(p, maxGas, minEfgRatio, minGasFilter)
+        }))
+        .sort((a, b) => {
+          const order = { normal: 1, stadsverwarming: 2, risk: 3 };
+          return order[a.classification.status] - order[b.classification.status];
+        });
+
+      evaluated.forEach(({ point, classification }) => {
+        if (classification.status === "risk" && !showRisk) return;
+        if (classification.status === "normal" && !showNormal) return;
+        if (classification.status === "stadsverwarming" && !showSv) return;
+
+        visibleCount++;
+        if (classification.status === "risk") riskCount++;
+        if (classification.status !== "stadsverwarming") {
+          gasSum += point.gasM3;
+          gasHeatedCount++;
+        }
+        efgSum += point.efgShare;
+        bounds.push([point.lat, point.lng]);
+
+        const marker = L.circleMarker([point.lat, point.lng], {
+          radius: classification.radius,
+          color: "#ffffff",
+          weight: classification.status === "risk" ? 1.5 : 1,
+          fillColor: classification.color,
+          fillOpacity: classification.status === "risk" ? 0.88 : 0.78
+        });
+
+        marker.bindPopup(buildPopupHtml(point, classification), { maxWidth: 300 });
+        marker.addTo(markersLayer);
+      });
+
+      if (shouldFitBounds && bounds.length > 0) {
+        map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
+      }
+
+      kpiTotalEl.textContent = visibleCount;
+      kpiSubTotalEl.textContent = `van ${activeDataset.length} totaal`;
+
+      kpiRiskEl.textContent = riskCount;
+      const riskShare = visibleCount > 0 ? Math.round((riskCount / visibleCount) * 100) : 0;
+      kpiRiskPctEl.textContent = `(${riskShare}%)`;
+
+      const avgGas = gasHeatedCount > 0 ? Math.round(gasSum / gasHeatedCount) : 0;
+      kpiGasEl.textContent = `${avgGas} m³`;
+
+      const avgEfg = visibleCount > 0 ? Math.round((efgSum / visibleCount) * 100) : 0;
+      kpiEfgEl.textContent = `${avgEfg}%`;
+    }
+
+    const PC4_FALLBACK_CENTERS = {
+      "3111": { wijk: "Centrum / Oost", lat: 51.9185, lng: 4.4035 },
+      "3112": { wijk: "Centrum / West", lat: 51.9205, lng: 4.3945 },
+      "3113": { wijk: "West", lat: 51.9245, lng: 4.3875 },
+      "3114": { wijk: "Oost", lat: 51.9145, lng: 4.4155 },
+      "3115": { wijk: "Zuid", lat: 51.9080, lng: 4.4025 },
+      "3116": { wijk: "Oost", lat: 51.9165, lng: 4.4195 },
+      "3117": { wijk: "Nieuwland", lat: 51.9175, lng: 4.3825 },
+      "3118": { wijk: "Nieuwland", lat: 51.9195, lng: 4.3795 },
+      "3119": { wijk: "Nieuwland", lat: 51.9155, lng: 4.3865 },
+      "3121": { wijk: "West / Kethel", lat: 51.9285, lng: 4.3935 },
+      "3122": { wijk: "Groenoord", lat: 51.9335, lng: 4.3855 },
+      "3123": { wijk: "Groenoord", lat: 51.9365, lng: 4.3925 },
+      "3124": { wijk: "Noord / Spaland", lat: 51.9435, lng: 4.4065 },
+      "3125": { wijk: "Noord / Sveaparken", lat: 51.9485, lng: 4.4145 }
+    };
+
+    function isSchiedamPc(pc) {
+      if (!pc || pc.length < 4) return false;
+      const num = parseInt(pc.substring(0, 4), 10);
+      return num >= 3111 && num <= 3125;
+    }
+
+    function normalizePc6(raw) {
+      return String(raw || "").replace(/\s+/g, "").toUpperCase();
+    }
+
+    function parseCsvFile(file) {
+      return new Promise((resolve, reject) => {
+        Papa.parse(file, {
+          header: true,
+          skipEmptyLines: true,
+          complete: (results) => resolve(results.data),
+          error: (err) => reject(err)
+        });
+      });
+    }
+
+    async function handleCsvMerge() {
+      const stedinFile = document.getElementById("file-stedin").files[0];
+      const epFile = document.getElementById("file-eponline").files[0];
+      const coordsFile = document.getElementById("file-coords").files[0];
+      const feedbackEl = document.getElementById("upload-feedback");
+
+      feedbackEl.classList.remove("hidden", "bg-rose-50", "text-rose-800", "border-rose-200", "bg-emerald-50", "text-emerald-800", "border-emerald-200");
+      feedbackEl.classList.add("border");
+
+      if (!stedinFile || !epFile) {
+        feedbackEl.classList.add("bg-rose-50", "text-rose-800", "border-rose-200");
+        feedbackEl.textContent = "Selecteer zowel het Stedin CSV-bestand als het EP-Online CSV-bestand.";
+        return;
+      }
+
+      try {
+        feedbackEl.classList.add("bg-blue-50", "text-blue-800", "border-blue-200");
+        feedbackEl.textContent = "Bestanden worden ingelezen en gekoppeld op PC6...";
+
+        const [stedinRows, epRows, coordRows] = await Promise.all([
+          parseCsvFile(stedinFile),
+          parseCsvFile(epFile),
+          coordsFile ? parseCsvFile(coordsFile) : Promise.resolve([])
+        ]);
+
+        const coordMap = new Map();
+        coordRows.forEach((r) => {
+          const pc = normalizePc6(r.pc6 || r.postcode6 || r.Postcode || r.PC6 || r.postcode);
+          const lat = parseFloat(String(r.lat || r.latitude || r.y || "").replace(",", "."));
+          const lng = parseFloat(String(r.lng || r.lon || r.longitude || r.x || "").replace(",", "."));
+          if (isSchiedamPc(pc) && !isNaN(lat) && !isNaN(lng)) {
+            coordMap.set(pc, { lat, lng });
+          }
+        });
+
+        const epMap = new Map();
+        epRows.forEach((r) => {
+          const pc = normalizePc6(r.Postcode || r.postcode6 || r.postcode || r.PC6);
+          if (!isSchiedamPc(pc)) return;
+          const klasse = String(r.Energieklasse || r.energieklasse || r.Label || "").trim().toUpperCase();
+          if (!klasse) return;
+
+          if (!epMap.has(pc)) epMap.set(pc, { total: 0, bad: 0 });
+          const entry = epMap.get(pc);
+          entry.total += 1;
+          if (["E", "F", "G"].includes(klasse)) entry.bad += 1;
+        });
+
+        const merged = [];
+        const jitterRand = createSeededRandom(9991);
+
+        stedinRows.forEach((r) => {
+          const product = String(r.PRODUCTSOORT || r.productsoort || "").trim().toUpperCase();
+          if (product && product !== "GAS") return;
+
+          const pc = normalizePc6(r.POSTCODE_VAN || r.postcode_van || r.Postcode || r.postcode6);
+          if (!isSchiedamPc(pc)) return;
+
+          const sjvRaw = String(r.SJA_GEMIDDELD || r.SJV || r.sjv || "0").replace(",", ".");
+          const gasM3 = parseFloat(sjvRaw);
+          if (isNaN(gasM3)) return;
+
+          const epStats = epMap.get(pc);
+          const efgShare = epStats && epStats.total > 0 ? +(epStats.bad / epStats.total).toFixed(4) : 0;
+
+          const pc4 = pc.substring(0, 4);
+          const fallback = PC4_FALLBACK_CENTERS[pc4] || { wijk: `PC4 ${pc4}`, lat: SCHIEDAM_CENTER[0], lng: SCHIEDAM_CENTER[1] };
+          const exactCoord = coordMap.get(pc);
+
+          const lat = exactCoord ? exactCoord.lat : +(fallback.lat + (jitterRand() - 0.5) * 0.006).toFixed(6);
+          const lng = exactCoord ? exactCoord.lng : +(fallback.lng + (jitterRand() - 0.5) * 0.009).toFixed(6);
+
+          merged.push({
+            pc6: pc,
+            wijk: fallback.wijk,
+            lat,
+            lng,
+            gasM3,
+            efgShare,
+            isStadsverwarming: gasM3 <= 50
+          });
+        });
+
+        if (merged.length === 0) {
+          feedbackEl.className = "rounded-xl p-3 font-medium border bg-rose-50 text-rose-800 border-rose-200";
+          feedbackEl.textContent =
+            "Geen geldige Schiedam (3111–3125) GAS-regels gevonden. Controleer de kolomnamen (POSTCODE_VAN, PRODUCTSOORT, SJA_GEMIDDELD / SJV).";
+          return;
+        }
+
+        activeDataset = merged;
+        setSourceStatus(
+          "csv",
+          merged.length,
+          `${merged.length} PC6-records samengevoegd. Klik op 'Download JSON (voor GitHub)' om op te slaan.`
+        );
+
+        populateWijkDropdown(activeDataset);
+        updateMapAndAnalytics(true);
+        closeUploadModal();
+        showToast(`${merged.length} PC6-blokken uit jouw CSV-bestanden geladen!`);
+      } catch (err) {
+        feedbackEl.className = "rounded-xl p-3 font-medium border bg-rose-50 text-rose-800 border-rose-200";
+        feedbackEl.textContent = `Fout bij verwerken van CSV: ${err.message}`;
+      }
+    }
+
+    function exportGitHubJson() {
+      const minGasFilter = Number(sliderMinGasEl.value);
+
+      const jsonPayload = activeDataset.map((p) => ({
+        pc6: p.pc6,
+        wijk: p.wijk,
+        lat: Number(p.lat.toFixed(6)),
+        lng: Number(p.lng.toFixed(6)),
+        gas_m3: Math.round(p.gasM3),
+        efg_share: Number(p.efgShare.toFixed(4)),
+        stadsverwarming: Boolean(p.isStadsverwarming || p.gasM3 <= minGasFilter)
+      }));
+
+      const jsonString = JSON.stringify(jsonPayload, null, 2);
+      const blob = new Blob([jsonString], { type: "application/json;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "schiedam_pc6.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("schiedam_pc6.json gedownload! Upload naar data/ op GitHub.");
+    }
+
+    function exportStandaloneHtml() {
+      const htmlContent = "<!DOCTYPE html>\n" + document.documentElement.outerHTML;
+      const blob = new Blob([htmlContent], { type: "text/html;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "index.html";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Standalone index.html gedownload!");
+    }
+
+    const uploadModal = document.getElementById("upload-modal");
+    const sidebarEl = document.getElementById("sidebar");
+
+    function openUploadModal() {
+      uploadModal.classList.remove("hidden");
+    }
+    function closeUploadModal() {
+      uploadModal.classList.add("hidden");
+    }
+
+    function showToast(msg) {
+      const banner = document.getElementById("toast-banner");
+      const textEl = document.getElementById("toast-message");
+      textEl.textContent = msg;
+      banner.classList.remove("hidden");
+      setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 3800);
+    }
+
+    basemapSelectEl.addEventListener("change", (e) => {
+      const selectedKey = e.target.value;
+      if (baseLayers[selectedKey] && baseLayers[selectedKey] !== currentBaseLayer) {
+        map.removeLayer(currentBaseLayer);
+        currentBaseLayer = baseLayers[selectedKey].addTo(map);
+      }
+    });
+
+    map.on("baselayerchange", (e) => {
+      if (e.layer === baseLayers.osm) basemapSelectEl.value = "osm";
+      else if (e.layer === baseLayers.pdok_grijs) basemapSelectEl.value = "pdok_grijs";
+      else if (e.layer === baseLayers.pdok_standaard) basemapSelectEl.value = "pdok_standaard";
+    });
+
+    wijkFilterEl.addEventListener("change", () => updateMapAndAnalytics(true));
+
+    document.querySelectorAll(".quick-wijk-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.getAttribute("data-quick-wijk");
+        if (target === "ALL") {
+          wijkFilterEl.value = "ALL";
+        } else {
+          const match = Array.from(wijkFilterEl.options).find((opt) =>
+            opt.value.toLowerCase().includes(target.toLowerCase())
+          );
+          wijkFilterEl.value = match ? match.value : "ALL";
+        }
+        updateMapAndAnalytics(true);
+      });
+    });
+
+    [filterRiskEl, filterNormalEl, filterSvEl].forEach((el) => {
+      el.addEventListener("change", () => updateMapAndAnalytics(false));
+    });
+
+    [sliderMaxGasEl, sliderMinEfgEl, sliderMinGasEl].forEach((el) => {
+      el.addEventListener("input", () => updateMapAndAnalytics(false));
+    });
+
+    document.getElementById("reset-sliders-btn").addEventListener("click", () => {
+      sliderMaxGasEl.value = 600;
+      sliderMinEfgEl.value = 50;
+      sliderMinGasEl.value = 50;
+      updateMapAndAnalytics(false);
+      showToast("Drempelwaarden hersteld naar standaard (600 m³ / 50% / 50 m³)");
+    });
+
+    document.getElementById("refresh-json-btn").addEventListener("click", () => {
+      loadExternalJsonData(true);
+    });
+
+    document.getElementById("toggle-sidebar-btn").addEventListener("click", () => {
+      sidebarEl.classList.remove("-translate-x-full");
+    });
+    document.getElementById("close-sidebar-btn").addEventListener("click", () => {
+      sidebarEl.classList.add("-translate-x-full");
+    });
+
+    document.getElementById("open-upload-modal-btn").addEventListener("click", openUploadModal);
+    document.getElementById("close-upload-modal-btn").addEventListener("click", closeUploadModal);
+    document.getElementById("cancel-upload-btn").addEventListener("click", closeUploadModal);
+    document.getElementById("process-csv-btn").addEventListener("click", handleCsvMerge);
+
+    document.getElementById("restore-sample-btn").addEventListener("click", () => {
+      activeDataset = [...sampleDataset];
+      setSourceStatus("sample", sampleDataset.length);
+      populateWijkDropdown(activeDataset);
+      updateMapAndAnalytics(true);
+      closeUploadModal();
+      showToast("Standaard Schiedam voorbeelddata hersteld.");
+    });
+
+    document.getElementById("export-json-btn").addEventListener("click", exportGitHubJson);
+    document.getElementById("export-html-btn").addEventListener("click", exportStandaloneHtml);
+
+    populateWijkDropdown(activeDataset);
+    updateMapAndAnalytics(false);
+    loadExternalJsonData(false);
+  </script>
+</body>
+</html>
